@@ -1,6 +1,6 @@
 # pi-getpass
 
-A pi package that adds a `getpass` tool for collecting secrets safely from the user.
+A pi package that adds a `getpass` tool for collecting secrets safely from the user. Collected secrets are replaced with `****` in pi-visible tool output and `!` shell output.
 
 ![pi-getpass masked secret input](./screenshot.png)
 
@@ -23,6 +23,12 @@ It is **not** a sandbox:
 Use normal secret hygiene: avoid tracing, unset secrets when done, and review commands that consume them. Tracked secret values appearing in pi-visible tool output are replaced with `****`.
 
 ## Install
+
+```bash
+pi install npm:pi-getpass
+```
+
+Or install from git:
 
 ```bash
 pi install git:github.com/Microwave-WYB/pi-getpass
