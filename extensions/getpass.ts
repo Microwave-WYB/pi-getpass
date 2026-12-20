@@ -5,6 +5,8 @@ import { Type, type Static } from "typebox";
 import {
 	createRedactingBashOperations,
 	overwriteObjectInPlace,
+	redactToolResult,
+	redactToolUpdate,
 	redactValue,
 	StreamingRedactor,
 } from "./redaction.ts";
@@ -56,18 +58,10 @@ export default function (pi: ExtensionAPI) {
 	// Keeping the raw stream per tool lets us catch a secret split across update
 	// boundaries instead of checking each partial result in isolation.
 	pi.on("tool_execution_update", (event) => {
-		const redacted = streamingRedactor.redact(event.toolCallId, event.partialResult, redactionSecrets);
-		// Pi emits a shallow copy of this event and does not propagate property
-		// reassignment back to the renderer. Mutate the result object in place too.
-		overwriteObjectInPlace(event.partialResult, redacted);
-		event.partialResult = redacted;
+		redactToolUpdate(streamingRedactor, event, redactionSecrets);
 	});
 
-	pi.on("tool_result", (event) => {
-		const content = redactValue(event.content, redactionSecrets) as typeof event.content;
-		const details = redactValue(event.details, redactionSecrets);
-		return { content, details };
-	});
+	pi.on("tool_result", (event) => redactToolResult(event, redactionSecrets));
 
 	// Commands entered directly with Pi's !/!! shell syntax bypass tool events.
 	// Wrap that execution path so both its live chunks and recorded result contain
@@ -80,10 +74,11 @@ export default function (pi: ExtensionAPI) {
 
 	// Keep the completion event safe for renderers that consume it directly.
 	pi.on("tool_execution_end", (event) => {
+		streamingRedactor.clear(event.toolCallId);
+		if (redactionSecrets.size === 0) return;
 		const redacted = redactValue(event.result, redactionSecrets);
 		overwriteObjectInPlace(event.result, redacted);
 		event.result = redacted;
-		streamingRedactor.clear(event.toolCallId);
 	});
 
 	pi.registerTool({

@@ -169,6 +169,60 @@ function sanitizeVisibleText(text: string): string {
 		.join("");
 }
 
+export interface ToolUpdateEvent {
+	toolCallId: string;
+	partialResult: unknown;
+}
+
+/**
+ * Redacts a streaming tool update. When no secret is tracked the update is left
+ * untouched, so Pi keeps the partial result object exactly as the tool emitted it.
+ */
+export function redactToolUpdate(
+	streamingRedactor: StreamingRedactor,
+	event: ToolUpdateEvent,
+	secrets: ReadonlySet<string>,
+): void {
+	if (secrets.size === 0) return;
+	const redacted = streamingRedactor.redact(event.toolCallId, event.partialResult, secrets);
+	// Pi emits a shallow copy of this event and does not propagate property
+	// reassignment back to the renderer. Mutate the result object in place too.
+	overwriteObjectInPlace(event.partialResult, redacted);
+	event.partialResult = redacted;
+}
+
+export interface ToolResultEventLike<Content, Details, Structured> {
+	content: Content;
+	details: Details;
+	structuredContent?: Structured;
+}
+export interface RedactedToolResult<Content, Details, Structured> {
+	content: Content;
+	details: Details;
+	structuredContent?: Structured;
+}
+
+/**
+ * Redacts a finalized tool result. Returns undefined when no secret is tracked:
+ * Pi treats that as "no modification" and leaves `content`, `details` and
+ * `structuredContent` intact. Redacting `content` alone would make Pi drop
+ * `structuredContent`, so it is redacted alongside the other fields.
+ */
+export function redactToolResult<Content, Details, Structured = undefined>(
+	event: ToolResultEventLike<Content, Details, Structured>,
+	secrets: ReadonlySet<string>,
+): RedactedToolResult<Content, Details, Structured> | undefined {
+	if (secrets.size === 0) return undefined;
+	const redacted: RedactedToolResult<Content, Details, Structured> = {
+		content: redactValue(event.content, secrets) as Content,
+		details: redactValue(event.details, secrets) as Details,
+	};
+	if (event.structuredContent !== undefined) {
+		redacted.structuredContent = redactValue(event.structuredContent, secrets) as Structured;
+	}
+	return redacted;
+}
+
 export function overwriteObjectInPlace(target: unknown, replacement: unknown): void {
 	if (Array.isArray(target) && Array.isArray(replacement)) {
 		target.splice(0, target.length, ...replacement);
